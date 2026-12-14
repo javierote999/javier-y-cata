@@ -9,7 +9,7 @@ import { almacen, ajustes, programarSync, llamar } from './datos.js';
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const est = () => almacen.estado;
-const persona = (id) => est().personas.get(id) || { id, nombre: id ? id[0].toUpperCase() + id.slice(1) : '—', color: '#888' };
+const persona = (id) => est().personas.get(id) || (id === 'ambos' ? { id, nombre: 'Ambos', color: '#8A6FD1' } : { id, nombre: id ? id[0].toUpperCase() + id.slice(1) : '—', color: '#888' });
 const tipo = (id) => est().tipos.get(id) || { id, nombre: 'Otros', icono: '•' };
 const otra = (id) => (id === 'javier' ? 'cata' : 'javier');
 const nombreDe = (id) => (id === 'cuenta' ? 'la cuenta compartida' : persona(id).nombre);
@@ -247,7 +247,7 @@ const VISTAS = {
   tareas() {
     const hoy = hoyISO();
     const f = vista.filtroTareas;
-    const todas = vivos(est(), 'tareas').filter((t) => f === 'todos' || t.responsable_id === f || (f === 'sin' && !t.responsable_id));
+    const todas = vivos(est(), 'tareas').filter((t) => f === 'todos' || t.responsable_id === f || (t.responsable_id === 'ambos' && f !== 'sin') || (f === 'sin' && !t.responsable_id));
     const pendientes = todas.filter((t) => t.estado !== 'hecha');
     const grupos = [
       ['Para hoy o atrasadas', pendientes.filter((t) => t.vence && t.vence <= hoy)],
@@ -570,7 +570,7 @@ function abrirTarea(id) {
     <input name="titulo" placeholder="¿Qué hay que hacer?" value="${esc(v.titulo)}" autofocus required>
     <textarea name="notas" rows="4" placeholder="Notas (todo el detalle que quieran)">${esc(v.notas)}</textarea>
     <div class="fila-campos">
-      <label>Responsable<select name="responsable_id"><option value="">Cualquiera</option>${opcionesPersonas(v.responsable_id)}</select></label>
+      <label>Responsable<select name="responsable_id"><option value="">Cualquiera</option>${opcionesPersonas(v.responsable_id)}<option value="ambos" ${v.responsable_id === 'ambos' ? 'selected' : ''}>Ambos</option></select></label>
       <label>Fecha<input type="date" name="vence" value="${esc(v.vence)}"></label>
     </div>
     <label>Se repite<select name="repeticion">${[['no', 'No'], ['semanal', 'Cada semana'], ['quincenal', 'Cada 2 semanas'], ['mensual', 'Cada mes']].map(([k, n]) => `<option value="${k}" ${v.repeticion === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
