@@ -1,5 +1,5 @@
 import {
-  vivos, verdadero, clp, hoyISO, mesDe, mesAnterior, nombreMes, montoCLP, calcularCierre, movimientosAbiertos,
+  vivos, verdadero, clp, hoyISO, mesDe, mesAnterior, nombreMes, montoCLP, calcularCierre, movimientosAbiertos, calcularAjustes, balanceMes,
   resumenMes, compensacionPendiente, posicionCuenta, recurrentesPorGenerar, siguienteVencimiento, generarSQL, nuevoId,
 } from './logica.js';
 import { almacen, privado, ajustes, programarSync, llamar } from './datos.js';
@@ -160,7 +160,6 @@ const VISTAS = {
     const movs = vivos(est(), 'movimientos');
     const mes = mesDe(hoyISO());
     const abiertos = movimientosAbiertos(movs, mes);
-    const cierre = calcularCierre(abiertos, vivos(est(), 'personas'));
     const res = resumenMes(movs, mes);
     const tareas = vivos(est(), 'tareas').filter((t) => t.estado !== 'hecha');
     const hoy = hoyISO();
@@ -168,11 +167,7 @@ const VISTAS = {
     const eventos = vivos(est(), 'calendario').filter((e) => e.fecha >= hoy).sort((a, b) => (a.fecha + (a.hora || '') < b.fecha + (b.hora || '') ? -1 : 1)).slice(0, 3);
     const compras = vivos(est(), 'compras').filter((c) => !verdadero(c.comprado));
     return `
-      <div class="tarjeta balance" data-ir="cierre">
-        <div class="etiqueta">Así va ${nombreMes(mes)}</div>
-        <div class="balance-texto">${textoBalance(cierre)}</div>
-        <div class="sub">Gastado entre los dos: <b>${clp(res.total)}</b> · ${plural(res.cantidad, 'movimiento', 'movimientos')}</div>
-      </div>
+      ${tarjetaBalance(movs, mes)}
       <div class="cajas">
         <div class="caja" data-ir="cuentas">
           <div class="caja-titulo">Cuentas</div>
@@ -203,22 +198,13 @@ const VISTAS = {
     const mes = vista.mesCuentas;
     const delMes = movs.filter((m) => (m.mes || mesDe(m.fecha)) === mes).sort(ordenMov);
     const res = resumenMes(movs, mes);
-    const cierre = calcularCierre(movimientosAbiertos(movs, mes), vivos(est(), 'personas'));
     const meses = [...new Set(movs.map((m) => m.mes || mesDe(m.fecha)).concat(mesDe(hoyISO())))].sort().reverse();
     return `
       <div class="fila-titulo">
         <h2>Cuentas</h2>
         <select data-cambiar="mes-cuentas">${meses.map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nombreMes(m)}</option>`).join('')}</select>
       </div>
-      <div class="tarjeta balance" data-ir="cierre">
-        <div class="etiqueta">Pendiente de cuadrar</div>
-        <div class="balance-texto">${textoBalance(cierre)}</div>
-        <div class="desglose">
-          <span>Me debe la cuenta: ${clp(res.porDireccion.me_debe)}</span>
-          <span>Debo a la cuenta: ${clp(res.porDireccion.debo)}</span>
-          <span>Pagado con la cuenta: ${clp(res.porDireccion.compartido)}</span>
-        </div>
-      </div>
+      ${tarjetaBalance(movs, mes)}
       ${delMes.length ? listaMovimientos(delMes, true) : '<p class="vacio">Sin movimientos este mes. Toca ＋ para anotar el primero.</p>'}
     `;
   },
@@ -226,52 +212,63 @@ const VISTAS = {
   cierre() {
     const movs = vivos(est(), 'movimientos');
     const personas = personasOrdenadas();
-    const hoy = hoyISO();
-    const mesHoy = mesDe(hoy);
+    const mesHoy = mesDe(hoyISO());
     const abiertosMesAnterior = movimientosAbiertos(movs, mesAnterior(mesHoy));
     const mes = abiertosMesAnterior.length ? mesAnterior(mesHoy) : mesHoy;
     const abiertos = movimientosAbiertos(movs, mes);
-    const c = calcularCierre(abiertos, personas);
+    const aj = calcularAjustes(abiertos, personas);
     const idCierre = `cierre-${mes}`;
     const reg = est().cierres.get(idCierre) || {};
+    const total = Number(reg.total_deposito) || 0;
     const confirmado = (p) => !!reg[`confirmado_${p}`];
     const historial = vivos(est(), 'cierres').filter((x) => x.cerrado_en).sort((a, b) => (a.mes < b.mes ? 1 : -1));
+    const pos = posicionCuenta(vivos(est(), 'saldos'));
+    const [p1, p2] = personas;
+    const a1 = aj.porPersona[p1.id];
+    const titular = aj.vacio || a1.ajuste === 0
+      ? 'Van mitad y mitad'
+      : `${esc(p1.nombre)} pone <b>${clp(Math.abs(a1.ajuste))} ${a1.ajuste < 0 ? 'menos' : 'más'}</b> que la mitad y ${esc(p2.nombre)} <b>${clp(Math.abs(a1.ajuste))} ${a1.ajuste < 0 ? 'más' : 'menos'}</b>`;
+    const deposita = (id) => Math.round(total / personas.length + aj.porPersona[id].ajuste);
+    const lineaMov = (m) => `<li><span>${fechaCorta(m.fecha)} · ${esc(m.descripcion || tipo(m.tipo_id).nombre)}</span><b class="${m.direccion === 'me_debe' ? 'menos' : 'mas'}">${m.direccion === 'me_debe' ? '−' : '+'}${clp(montoCLP(m))}</b></li>`;
     return `
       <h2>Cierre de ${nombreMes(mes)}</h2>
-      <p class="sub">Incluye ${abiertos.length} movimientos sin cerrar hasta ${nombreMes(mes)}. La cuenta compartida debe quedar sin deudas.</p>
-      ${c.vacio ? '<div class="tarjeta"><b>No hay nada que cuadrar.</b> Todo está en cero.</div>' : `
+      <p class="sub">Ajustes para el depósito de fin de mes. Nadie le transfiere a nadie: se suma o se resta en lo que cada uno deposita.</p>
+      <div class="tarjeta balance cierre-hero">
+        <div class="etiqueta">Depósito de fin de mes</div>
+        <div class="balance-texto">${titular}</div>
+        <label class="cierre-total">Total a depositar en la cuenta (opcional)
+          <input type="text" inputmode="numeric" data-cambiar="total-deposito" data-id="${idCierre}" data-mes="${mes}" value="${total ? clp(total) : ''}" placeholder="Ej. arriendo + tarjeta + otros">
+        </label>
+        ${pos.tc ? `<div class="sub">Último facturado de la tarjeta: ${clp(Number(pos.tc.facturado) || 0)} · no facturado: ${clp(Number(pos.tc.no_facturado) || 0)}</div>` : ''}
+        ${total ? `<div class="cierre-depositos">${personas.map((p) => { const d = deposita(p.id); return `<div>${chipPersona(p.id)}<div class="caja-num">${clp(Math.max(0, d))}</div>${d < 0 ? `<div class="sub">No deposita; le quedan ${clp(-d)} a favor</div>` : '<div class="sub">deposita</div>'}</div>`; }).join('')}</div>` : ''}
+      </div>
+      ${aj.vacio ? '<div class="tarjeta"><b>No hay ajustes este mes.</b> Nadie puso plata propia ni usó la cuenta para algo suyo.</div>' : `
       <div class="grilla-2">
         ${personas.map((p) => {
-          const x = c.porPersona[p.id];
+          const x = aj.porPersona[p.id];
           return `<div class="tarjeta">
-            <div>${chipPersona(p.id)}</div>
+            <div class="fila-titulo">${chipPersona(p.id)}<span class="cierre-ajuste ${x.ajuste < 0 ? 'menos' : x.ajuste > 0 ? 'mas' : ''}">${x.ajuste === 0 ? 'Sin ajuste' : `${x.ajuste < 0 ? '−' : '+'}${clp(Math.abs(x.ajuste))}`}</span></div>
             <dl class="numeros">
-              <dt>La cuenta le debe</dt><dd>${clp(x.me_debe)}</dd>
-              <dt>Le debe a la cuenta</dt><dd>${clp(x.debo)}</dd>
-              <dt>Deposita</dt><dd>${clp(x.deposita)}</dd>
-              <dt>Recibe</dt><dd>${clp(x.recibe)}</dd>
+              <dt>Puso de su plata para los dos</dt><dd class="menos">−${clp(x.me_debe)}</dd>
+              <dt>Usó la cuenta para algo suyo</dt><dd class="mas">+${clp(x.debo)}</dd>
+              <dt>Su mitad de lo que pusieron o usaron los dos</dt><dd>${x.mitadDif >= 0 ? '+' : '−'}${clp(Math.abs(x.mitadDif))}</dd>
             </dl>
+            ${x.lista.length ? `<details><summary>Ver ${plural(x.lista.length, 'movimiento', 'movimientos')}</summary><ul class="cierre-lista">${x.lista.sort(ordenMov).map(lineaMov).join('')}</ul></details>` : ''}
           </div>`;
         }).join('')}
       </div>
+      <p class="sub">"−" es lo que pone de menos en el depósito; "+" lo que pone de más.</p>`}
       <div class="tarjeta">
-        <div class="caja-titulo">Transferencias</div>
-        <ol class="pasos">${c.transferencias.map((t) => `<li>${t.de === 'cuenta' ? 'La cuenta compartida' : esc(nombreDe(t.de))} transfiere <b>${clp(t.monto)}</b> a ${esc(nombreDe(t.a))}</li>`).join('')}</ol>
-        <details><summary>Atajo: hacerlo directo entre ustedes</summary>
-          <ul>${c.atajo.map((t) => `<li>${esc(nombreDe(t.de))} transfiere <b>${clp(t.monto)}</b> a ${esc(nombreDe(t.a))}</li>`).join('') || '<li>No hace falta transferir nada.</li>'}</ul>
-        </details>
-      </div>
-      <div class="tarjeta">
-        <div class="caja-titulo">Confirmación</div>
+        <div class="caja-titulo">Cerrar el mes</div>
         <p class="sub">Cuando los dos confirmen, estos movimientos quedan cerrados y ya no se pueden editar.</p>
         <div class="confirmaciones">
           ${personas.map((p) => `<div>${chipPersona(p.id)} ${confirmado(p.id) ? '✓ confirmó' : 'pendiente'}</div>`).join('')}
         </div>
-        ${confirmado(ajustes.yo) ? '' : `<button class="btn primario" data-accion="confirmar-cierre" data-mes="${mes}">Confirmo, ya transferí</button>`}
-      </div>`}
+        ${confirmado(ajustes.yo) ? '' : `<button class="btn primario" data-accion="confirmar-cierre" data-mes="${mes}">Confirmo el cierre</button>`}
+      </div>
       <h3>Cierres anteriores</h3>
-      ${historial.length ? `<table class="tabla"><thead><tr><th>Mes</th><th>Transferencias</th><th>Cerrado</th></tr></thead><tbody>
-        ${historial.map((h) => `<tr><td>${nombreMes(h.mes)}</td><td>${esc(resumenTransferencias(h.transferencias))}</td><td>${fechaCorta(String(h.cerrado_en).slice(0, 10))}</td></tr>`).join('')}
+      ${historial.length ? `<table class="tabla"><thead><tr><th>Mes</th><th>Ajustes</th><th>Cerrado</th></tr></thead><tbody>
+        ${historial.map((h) => `<tr><td>${nombreMes(h.mes)}</td><td>${esc(resumenCierre(h))}</td><td>${fechaCorta(String(h.cerrado_en).slice(0, 10))}</td></tr>`).join('')}
       </tbody></table>` : '<p class="vacio">Todavía no hay cierres.</p>'}
     `;
   },
@@ -470,12 +467,45 @@ function ordenMov(a, b) {
   return ka < kb ? 1 : -1;
 }
 
+/** Balance del mes en Inicio: cuánto gastó cada uno y cómo. Sin "quién le debe a quién". */
+function tarjetaBalance(movs, mes) {
+  const ps = personasOrdenadas();
+  const b = balanceMes(movs, ps, mes);
+  const aj = calcularAjustes(movimientosAbiertos(movs, mes), ps);
+  const filas = [
+    ['compartido', 'Con la tarjeta o cuenta'],
+    ['me_debe', 'De su bolsillo, para los dos'],
+    ['debo', 'Con la cuenta, para sí'],
+  ];
+  const max = Math.max(1, ...ps.map((p) => b.porPersona[p.id].total));
+  const yo = aj.porPersona[ajustes.yo];
+  return `
+    <div class="tarjeta balance-mes" data-ir="cierre">
+      <div class="etiqueta">Balance de ${nombreMes(mes)}</div>
+      <div class="caja-num">${clp(b.deLosDos)} <span class="sub">en cosas de los dos</span></div>
+      <div class="bm-grilla" style="--n:${ps.length}">
+        <span></span>${ps.map((p) => `<span class="bm-cab">${chipPersona(p.id)}</span>`).join('')}
+        ${filas.map(([k, t]) => `<span class="bm-eti">${t}</span>${ps.map((p) => `<span class="bm-num">${clp(b.porPersona[p.id][k])}</span>`).join('')}`).join('')}
+        <span class="bm-eti"><b>Total gastado</b></span>${ps.map((p) => `<span class="bm-num"><b>${clp(b.porPersona[p.id].total)}</b><i class="bm-barra"><i style="width:${Math.round(b.porPersona[p.id].total / max * 100)}%;background:${esc(persona(p.id).color)}"></i></i></span>`).join('')}
+      </div>
+      ${aj.vacio || !yo ? '' : `<div class="sub" style="margin-top:8px">Para el depósito de fin de mes: ${yo.ajuste === 0 ? 'van mitad y mitad' : `pones <b>${clp(Math.abs(yo.ajuste))} ${yo.ajuste < 0 ? 'menos' : 'más'}</b> que la mitad`}.</div>`}
+    </div>`;
+}
+
 function textoBalance(c) {
   if (c.vacio) return 'Están a mano';
   const partes = c.atajo.map((t) => (t.a === 'cuenta'
     ? `${esc(nombreDe(t.de))} le debe <b>${clp(t.monto)}</b> a la cuenta`
     : `${esc(nombreDe(t.de))} le debe <b>${clp(t.monto)}</b> a ${esc(nombreDe(t.a))}`));
   return partes.join('<br>') || 'Están a mano';
+}
+
+function resumenCierre(c) {
+  try {
+    const r = JSON.parse(c.resumen || '{}');
+    if (r.ajustes) return Object.entries(r.ajustes).map(([k, v]) => `${nombreDe(k)} ${v < 0 ? '−' : v > 0 ? '+' : ''}${clp(Math.abs(v))}`).join(' · ');
+  } catch { /* formato viejo */ }
+  return resumenTransferencias(c.transferencias);
 }
 
 function resumenTransferencias(t) {
@@ -581,8 +611,8 @@ function abrirGasto(id, prellenado = {}) {
       const actualizar = () => {
         const d = form.direccion.value;
         const quien = persona(form.persona_id.value).nombre;
-        ayuda.textContent = d === 'me_debe' ? `${quien} pagó con plata suya algo de los dos. La cuenta le devuelve el total.`
-          : d === 'debo' ? `${quien} usó plata de la cuenta compartida en algo suyo. Lo devuelve completo.`
+        ayuda.textContent = d === 'me_debe' ? `${quien} pagó con plata suya algo de los dos. Se le descuenta en el depósito de fin de mes.`
+          : d === 'debo' ? `${quien} usó plata de la cuenta compartida en algo suyo. Lo pone de más en el depósito de fin de mes.`
             : 'Se pagó con la cuenta compartida. Solo queda registrado, no entra al cierre.';
       };
       form.addEventListener('change', actualizar);
@@ -666,8 +696,8 @@ function abrirRecurrente(id) {
     </div>
     <label>¿Quién lo paga?<select name="paga">
       <option value="cuenta" ${v.paga === 'cuenta' ? 'selected' : ''}>La cuenta compartida (solo se registra)</option>
-      <option value="javier" ${v.paga === 'javier' ? 'selected' : ''}>Javier con plata suya (la cuenta le debe)</option>
-      <option value="cata" ${v.paga === 'cata' ? 'selected' : ''}>Cata con plata suya (la cuenta le debe)</option>
+      <option value="javier" ${v.paga === 'javier' ? 'selected' : ''}>Javier con plata suya (se le descuenta al cierre)</option>
+      <option value="cata" ${v.paga === 'cata' ? 'selected' : ''}>Cata con plata suya (se le descuenta al cierre)</option>
     </select></label>
     <label class="check-linea"><input type="checkbox" name="automatizable" ${verdadero(v.automatizable) ? 'checked' : ''}> Se puede automatizar (PAT, cargo automático)</label>
     <label class="check-linea"><input type="checkbox" name="activo" ${v.activo !== false ? 'checked' : ''}> Activo</label>
@@ -745,7 +775,8 @@ async function confirmarCierre(mes) {
   const actual = est().cierres.get(id);
   const datos = {
     mes, [`confirmado_${ajustes.yo}`]: new Date().toISOString(),
-    resumen: JSON.stringify({ porPersona: c.porPersona, totalMeDebe: c.totalMeDebe, totalDebo: c.totalDebo, movimientos: abiertos.map((m) => m.id) }),
+    resumen: JSON.stringify({ porPersona: c.porPersona, totalMeDebe: c.totalMeDebe, totalDebo: c.totalDebo, movimientos: abiertos.map((m) => m.id),
+      ajustes: Object.fromEntries(Object.entries(calcularAjustes(abiertos, vivos(est(), 'personas')).porPersona).map(([k, v]) => [k, v.ajuste])) }),
     transferencias: JSON.stringify(c.transferencias),
   };
   if (!actual) datos.borrado = false;
@@ -870,8 +901,15 @@ document.addEventListener('click', async (e) => {
   if (lugar) { vista.lugar = lugar.dataset.lugar; render(); }
 });
 
-document.addEventListener('change', (e) => {
+document.addEventListener('change', async (e) => {
   if (e.target.matches('[data-cambiar="mes-cuentas"]')) { vista.mesCuentas = e.target.value; render(); }
+  if (e.target.matches('[data-cambiar="total-deposito"]')) {
+    const v = Math.round(Number(String(e.target.value).replace(/[^0-9]/g, '')) || 0);
+    const { id, mes } = e.target.dataset;
+    e.target.blur();
+    await almacen.cambiar('cierres', id, { mes, total_deposito: v, ...(est().cierres.get(id) ? {} : { borrado: false }) });
+    render();
+  }
 });
 
 document.addEventListener('submit', async (e) => {

@@ -336,3 +336,22 @@ a.btn-sync.activo { border-color: var(--acento); color: var(--acento); }
 .p-indice { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 12px; scrollbar-width: none; }
 .p-indice a { border: 1px solid var(--linea); background: var(--superficie); border-radius: 99px; padding: 7px 13px; white-space: nowrap; text-decoration: none; color: var(--tinta); font-size: 14px; }
 .p-persona { scroll-margin-top: 16px; }
+
+/* ---------- Balance del mes y cierre ---------- */
+.balance-mes { background: var(--acento-suave); border-color: transparent; cursor: pointer; }
+.balance-mes .caja-num .sub { font-size: 13px; font-weight: 500; }
+.bm-grilla { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(var(--n), minmax(0, 1fr)); gap: 6px 10px; margin-top: 10px; font-size: 14px; align-items: center; }
+.bm-cab { text-align: right; }
+.bm-eti { color: var(--tinta-2); }
+.bm-num { text-align: right; font-variant-numeric: tabular-nums; }
+.bm-barra { display: block; height: 5px; border-radius: 4px; background: color-mix(in srgb, var(--tinta) 10%, transparent); margin-top: 4px; overflow: hidden; }
+.bm-barra i { display: block; height: 100%; border-radius: 4px; margin-left: auto; }
+.cierre-hero .balance-texto { font-size: 19px; }
+.cierre-total { margin: 10px 0 6px; }
+.cierre-depositos { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 10px; }
+.cierre-depositos > div { background: var(--superficie); border-radius: 12px; padding: 10px 12px; }
+.cierre-ajuste { font-weight: 700; font-variant-numeric: tabular-nums; }
+.menos { color: var(--exito); }
+.mas { color: var(--peligro); }
+.cierre-lista { list-style: none; padding: 0; margin: 6px 0 0; font-size: 13px; }
+.cierre-lista li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px solid var(--linea); }

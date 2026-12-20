@@ -160,6 +160,55 @@ export function calcularCierre(movimientos, personas) {
   return { porPersona, totalMeDebe, totalDebo, transferencias, atajo, vacio: totalMeDebe === 0 && totalDebo === 0 };
 }
 
+/**
+ * Ajustes para el depósito de fin de mes (nadie le transfiere a nadie: se suma o resta en lo que cada uno deposita).
+ * Cada uno debe terminar pagando la mitad de lo compartido + lo suyo propio que salió de la cuenta.
+ *   ajuste = lo que usó de la cuenta para sí ("debo") − lo que puso de su plata para los dos ("me debe")
+ *            + (total "me debe" − total "debo") / n
+ * Los ajustes suman 0: si Javier pone $X menos, Cata pone $X más. Deposita = total / n + ajuste.
+ */
+export function calcularAjustes(movimientos, personas) {
+  const ids = personas.map((p) => p.id);
+  const porPersona = {};
+  for (const id of ids) porPersona[id] = { me_debe: 0, debo: 0, ajuste: 0, lista: [] };
+  let totalMeDebe = 0;
+  let totalDebo = 0;
+  for (const m of movimientos) {
+    if (verdadero(m.borrado) || m.cierre_id) continue;
+    const p = porPersona[m.persona_id];
+    if (!p || (m.direccion !== 'me_debe' && m.direccion !== 'debo')) continue;
+    const v = montoCLP(m);
+    if (m.direccion === 'me_debe') { p.me_debe += v; totalMeDebe += v; } else { p.debo += v; totalDebo += v; }
+    p.lista.push(m);
+  }
+  const n = ids.length || 1;
+  const mitadDif = (totalMeDebe - totalDebo) / n;
+  for (const id of ids) {
+    const p = porPersona[id];
+    p.mitadDif = Math.round(mitadDif);
+    p.ajuste = Math.round(p.debo - p.me_debe + mitadDif);
+  }
+  return { porPersona, totalMeDebe, totalDebo, vacio: totalMeDebe === 0 && totalDebo === 0 };
+}
+
+/** Balance del mes por persona: lo que cada uno gastó y cómo (tarjeta/cuenta, su bolsillo, para sí). */
+export function balanceMes(movimientos, personas, mes) {
+  const porPersona = {};
+  for (const p of personas) porPersona[p.id] = { compartido: 0, me_debe: 0, debo: 0, total: 0, deLosDos: 0 };
+  let deLosDos = 0;
+  for (const m of movimientos) {
+    if (verdadero(m.borrado) || (m.mes || mesDe(m.fecha)) !== mes) continue;
+    const p = porPersona[m.persona_id];
+    const v = montoCLP(m);
+    if (m.direccion !== 'debo') deLosDos += v;
+    if (!p) continue;
+    p[m.direccion] = (p[m.direccion] || 0) + v;
+    p.total += v;
+    if (m.direccion !== 'debo') p.deLosDos += v;
+  }
+  return { porPersona, deLosDos };
+}
+
 /** Movimientos abiertos (sin cierre) hasta el mes indicado, inclusive. */
 export function movimientosAbiertos(movimientos, hastaMes) {
   return movimientos.filter((m) => !verdadero(m.borrado) && !m.cierre_id && (m.mes || mesDe(m.fecha)) <= hastaMes);
