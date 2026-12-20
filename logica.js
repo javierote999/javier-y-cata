@@ -12,6 +12,13 @@ export const TABLAS = {
   lugares:     ['id', 'nombre', 'icono', 'orden'],
   compras:     ['id', 'lugar_id', 'nombre', 'detalle', 'cantidad', 'link', 'pedido_por', 'comprado', 'comprado_por', 'comprado_en'],
   calendario:  ['id', 'titulo', 'fecha', 'hora', 'todo_el_dia', 'tipo', 'notas'],
+  fichas:      ['id', 'persona_id', 'etiqueta', 'valor', 'orden'],
+};
+// Solo de Javier: se guardan en su Sheet privado, nunca en el compartido.
+export const TABLAS_PRIVADAS = {
+  obj_dias:    ['id', 'comida', 'pantalla', 'limpio', 'ejercicio', 'leer'],
+  mis_tareas:  ['id', 'titulo', 'cat', 'fecha', 'hecha', 'avances', 'notas'],
+  go_partidas: ['id', 'fecha', 'N', 'nivel', 'color', 'gane', 'margen', 'motivo', 'jugadas', 'sgf'],
 };
 export const COMUNES = ['creado_por', 'creado_en', 'actualizado_en', 'borrado'];
 
@@ -28,9 +35,9 @@ export function compararEventos(a, b) {
  * Cada evento trae los campos que cambió; se mezclan en orden de tiempo.
  * Devuelve { tabla: Map(id -> registro) } incluyendo borrados (marcados borrado=true).
  */
-export function reducir(eventos) {
+export function reducir(eventos, tablas = TABLAS) {
   const estado = {};
-  for (const t of Object.keys(TABLAS)) estado[t] = new Map();
+  for (const t of Object.keys(tablas)) estado[t] = new Map();
   const orden = [...eventos].sort(compararEventos);
   for (const e of orden) {
     const tabla = estado[e.entidad];

@@ -2,7 +2,8 @@ import {
   vivos, verdadero, clp, hoyISO, mesDe, mesAnterior, nombreMes, montoCLP, calcularCierre, movimientosAbiertos,
   resumenMes, compensacionPendiente, posicionCuenta, recurrentesPorGenerar, siguienteVencimiento, generarSQL, nuevoId,
 } from './logica.js';
-import { almacen, ajustes, programarSync, llamar } from './datos.js';
+import { almacen, privado, ajustes, programarSync, llamar } from './datos.js';
+import { crearPersonal } from './personal.js';
 
 /* ================= Utilidades de interfaz ================= */
 
@@ -62,6 +63,12 @@ const SECCIONES = [
   { id: 'aportes', nombre: 'Aportes', icono: '½', movil: false },
   { id: 'ajustes', nombre: 'Ajustes', icono: '⚙', movil: false },
 ];
+const personal = crearPersonal({ render: () => render(), toast, esc });
+// Las pestañas privadas solo aparecen en los dispositivos de Javier.
+const secciones = () => {
+  const todas = [...SECCIONES.slice(0, -1), ...personal.secciones, SECCIONES.at(-1)];
+  return todas.filter((x) => !x.privado || ajustes.yo === 'javier');
+};
 
 function rutaActual() {
   const [ruta, qs] = location.hash.replace(/^#\/?/, '').split('?');
@@ -84,13 +91,13 @@ function render() {
     });
     return render();
   }
-  const s = SECCIONES.find((x) => x.id === seccion) ? seccion : 'inicio';
+  const s = secciones().find((x) => x.id === seccion) ? seccion : 'inicio';
   if (s === 'compras' && params.get('lugar')) vista.lugar = params.get('lugar');
   document.body.classList.toggle('tema-cata', ajustes.yo === 'cata');
   $('#app').innerHTML = `
     <aside class="lateral">
       <div class="marca">Javier <span>&</span> Cata</div>
-      <nav>${SECCIONES.map((x) => `<a href="#/${x.id}" class="${x.id === s ? 'activo' : ''}"><i>${x.icono}</i>${x.nombre}</a>`).join('')}</nav>
+      <nav>${secciones().map((x) => `<a href="#/${x.id}" class="${x.id === s ? 'activo' : ''}"><i>${x.icono}</i>${x.nombre}</a>`).join('')}</nav>
       ${estadoSync()}
     </aside>
     <main class="contenido">
@@ -101,11 +108,11 @@ function render() {
         </div>
         <button class="btn-sync ${almacen.sincronizando ? 'girando' : ''}" data-accion="sync" aria-label="Sincronizar">⟳</button>
       </header>
-      <section class="vista">${VISTAS[s]()}</section>
+      <section class="vista">${s === 'inicio' ? personal.tarjetaInicio() : ''}${(VISTAS[s] || personal.vistas[s])()}</section>
     </main>
     <nav class="barra-movil">
-      ${SECCIONES.filter((x) => x.movil).map((x) => `<a href="#/${x.id}" class="${x.id === s ? 'activo' : ''}"><i>${x.icono}</i><span>${x.nombre}</span></a>`).join('')}
-      <a href="#/mas" class="${!SECCIONES.find((x) => x.id === s)?.movil ? 'activo' : ''}" data-accion="menu-mas"><i>⋯</i><span>Más</span></a>
+      ${secciones().filter((x) => x.movil).map((x) => `<a href="#/${x.id}" class="${x.id === s ? 'activo' : ''}"><i>${x.icono}</i><span>${x.nombre}</span></a>`).join('')}
+      <a href="#/mas" class="${!secciones().find((x) => x.id === s)?.movil ? 'activo' : ''}" data-accion="menu-mas"><i>⋯</i><span>Más</span></a>
     </nav>
     ${s === 'inicio' || s === 'cuentas' ? '<button class="fab" data-accion="nuevo-gasto" aria-label="Anotar gasto">＋</button>' : ''}
   `;
@@ -750,7 +757,7 @@ function descargar(nombre, contenido, tipoMime) {
 }
 
 function menuMas() {
-  abrirHoja('Más', `<nav class="menu-mas">${SECCIONES.filter((x) => !x.movil).map((x) => `<a href="#/${x.id}" data-cerrar><i>${x.icono}</i>${x.nombre}</a>`).join('')}</nav>`, async () => {});
+  abrirHoja('Más', `<nav class="menu-mas">${secciones().filter((x) => !x.movil).map((x) => `<a href="#/${x.id}" data-cerrar><i>${x.icono}</i>${x.nombre}</a>`).join('')}</nav>`, async () => {});
   $('.hoja .fuerte')?.remove();
 }
 
@@ -760,7 +767,7 @@ document.addEventListener('click', async (e) => {
   if (el) {
     const { accion, id } = el.dataset;
     switch (accion) {
-      case 'sync': almacen.sincronizar(); break;
+      case 'sync': almacen.sincronizar(); if (ajustes.yo === 'javier') privado.sincronizar(); break;
       case 'menu-mas': e.preventDefault(); menuMas(); break;
       case 'nuevo-gasto': abrirGasto(null); break;
       case 'editar-gasto': abrirGasto(id); break;
@@ -891,21 +898,27 @@ function renderConfiguracion() {
 
 async function iniciar() {
   await almacen.cargar();
-  almacen.alCambiar(() => {
+  await privado.cargar();
+  const redibujar = () => {
     // No re-dibujar si hay una hoja abierta o se está escribiendo.
     if (document.querySelector('.hoja-fondo')) return;
     const activo = document.activeElement;
     if (activo && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activo.tagName) && activo.closest('.vista')) return;
     render();
-  });
+  };
+  almacen.alCambiar(redibujar);
+  privado.alCambiar(redibujar);
   window.addEventListener('hashchange', render);
   render();
   if (ajustes.listo) {
+    await personal.sembrar();
+    personal.reanudarGo();
+    if (ajustes.yo === 'javier') privado.sincronizar();
     await almacen.sincronizar();
     await generarRecurrentes();
     await finalizarCierres();
   }
-  setInterval(() => { if (document.visibilityState === 'visible') almacen.sincronizar(); }, 60000);
+  setInterval(() => { if (document.visibilityState === 'visible') programarSync(0); }, 60000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') programarSync(300); });
   window.addEventListener('online', () => programarSync(300));
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
