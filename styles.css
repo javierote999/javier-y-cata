@@ -309,3 +309,30 @@ pre { background: var(--fondo); padding: 10px; border-radius: 10px; font-size: 1
 .p-icon { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--linea); background: var(--fondo); cursor: pointer; }
 .p-inicio { background: var(--c); color: #fff; border-color: transparent; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .p-xp-flota { animation: none; opacity: 0; } }
+
+/* ---------- Navegación por grupos ---------- */
+.saludo-link { text-decoration: none; color: inherit; min-width: 0; border-radius: 12px; }
+.saludo .volver { font-size: 18px; color: var(--acento); vertical-align: 3px; }
+.botones-cabecera { display: flex; gap: 8px; }
+a.btn-sync { display: grid; place-items: center; text-decoration: none; color: var(--tinta); }
+a.btn-sync.activo { border-color: var(--acento); color: var(--acento); }
+.barra-movil button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: none; color: var(--tinta-2); font-size: 12px; padding: 4px 0; min-height: 48px; cursor: pointer; position: relative; }
+.barra-movil button i { font-style: normal; font-size: 21px; line-height: 24px; }
+.barra-movil button.activo { color: var(--acento); font-weight: 600; }
+.barra-movil button .flecha { position: absolute; top: 2px; right: calc(50% - 26px); font-size: 9px; opacity: .6; }
+.barra-movil button.abierto .flecha { transform: rotate(180deg); }
+.grupo-fondo { position: fixed; inset: 0; z-index: 9; background: rgba(0, 0, 0, .15); }
+.grupo-menu { position: fixed; left: 12px; right: 12px; bottom: calc(70px + var(--seguro-abajo)); z-index: 12; background: var(--superficie); border: 1px solid var(--linea); border-radius: 18px; box-shadow: 0 10px 30px rgba(0, 0, 0, .18); padding: 8px; max-width: 480px; margin: 0 auto; animation: subir-menu .16s ease-out; }
+.grupo-menu-titulo { font-size: 12px; font-weight: 650; color: var(--tinta-2); padding: 6px 10px 4px; }
+.grupo-menu a { display: flex; align-items: center; gap: 12px; padding: 13px 10px; border-radius: 12px; text-decoration: none; color: var(--tinta); font-size: 16px; }
+.grupo-menu a i { font-style: normal; width: 24px; text-align: center; color: var(--tinta-2); }
+.grupo-menu a.activo { background: var(--acento-suave); color: var(--acento); font-weight: 600; }
+.grupo-menu a.activo i { color: var(--acento); }
+@keyframes subir-menu { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .grupo-menu { animation: none; } }
+.lateral .marca { text-decoration: none; color: var(--tinta); }
+.nav-grupo { font-size: 11px; font-weight: 650; color: var(--tinta-2); padding: 14px 12px 4px; text-transform: uppercase; letter-spacing: .06em; }
+.nav-grupo:first-child { padding-top: 4px; }
+.p-indice { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 12px; scrollbar-width: none; }
+.p-indice a { border: 1px solid var(--linea); background: var(--superficie); border-radius: 99px; padding: 7px 13px; white-space: nowrap; text-decoration: none; color: var(--tinta); font-size: 14px; }
+.p-persona { scroll-margin-top: 16px; }

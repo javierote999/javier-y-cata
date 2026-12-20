@@ -364,28 +364,54 @@ export function crearPersonal({ render, toast, esc }) {
     let s = 0, m = 2; for (let i = c.length - 2; i >= 0; i--) { s += Number(c[i]) * m; m = m === 7 ? 2 : m + 1; }
     const dv = 11 - (s % 11); return (dv === 11 ? '0' : dv === 10 ? 'K' : String(dv)) === c.slice(-1);
   }
-  function campos(persona) {
-    const fichas = vivos(almacen.estado, 'fichas').filter((f) => f.persona_id === persona);
-    const base = BASE.map((l, i) => fichas.find((f) => f.etiqueta === l) || { id: `ficha-${persona}-${slug(l)}`, persona_id: persona, etiqueta: l, valor: '', orden: i + 1, nuevo: true });
+  const esPersona = (id) => !!almacen.estado.personas?.get(id);
+  function campos(titular) {
+    const fichas = vivos(almacen.estado, 'fichas').filter((f) => f.persona_id === titular);
+    if (!esPersona(titular)) return fichas.sort((a, b) => Number(a.orden) - Number(b.orden));
+    const base = BASE.map((l, i) => fichas.find((f) => f.etiqueta === l) || { id: `ficha-${titular}-${slug(l)}`, persona_id: titular, etiqueta: l, valor: '', orden: i + 1, nuevo: true });
     const extra = fichas.filter((f) => !BASE.includes(f.etiqueta)).sort((a, b) => Number(a.orden) - Number(b.orden));
     return [...base, ...extra];
   }
+  /** Fichas: primero tú y tu pareja, después empresas, socios y familia en el orden en que se crearon. */
+  function titulares() {
+    const personas = [...(almacen.estado.personas?.values() || [])].filter((p) => !verdadero(p.borrado))
+      .sort((a) => (a.id === ajustes.yo ? -1 : 1)).map((p) => ({ id: p.id, nombre: p.nombre, persona: true }));
+    const otros = new Map();
+    for (const f of vivos(almacen.estado, 'fichas')) {
+      if (esPersona(f.persona_id)) continue;
+      const t = otros.get(f.persona_id) || { id: f.persona_id, nombre: '', grupo: '', creado: f.creado_en || '' };
+      if (f.titular) t.nombre = f.titular;
+      if (f.grupo) t.grupo = f.grupo;
+      if ((f.creado_en || '') < t.creado) t.creado = f.creado_en;
+      otros.set(f.persona_id, t);
+    }
+    const resto = [...otros.values()].sort((a, b) => (a.grupo || '~').localeCompare(b.grupo || '~') || (a.creado < b.creado ? -1 : 1));
+    return [...personas, ...resto];
+  }
   function vistaDatos() {
-    const personas = [...(almacen.estado.personas?.values() || [])].filter((p) => !verdadero(p.borrado)).sort((a) => (a.id === ajustes.yo ? -1 : 1));
+    const ts = titulares();
+    let grupoPrevio = null;
     return `
       <div class="fila-titulo"><h2>Datos</h2><span class="p-candado">Compartido</span></div>
       <p class="sub" style="margin-top:-6px">Toca un dato para copiarlo. Complétalos con el lápiz.</p>
-      ${personas.map((p) => `<div class="tarjeta p-persona"><div class="fila-titulo"><div class="caja-titulo" style="font-size:19px">${esc(p.nombre)}</div><button class="p-mini" data-pa="d-todo" data-persona="${esc(p.id)}">Copiar todo</button></div>
-        ${campos(p.id).map((f) => {
-          const ed = editando && editando.id === f.id, rut = /^rut$/i.test(f.etiqueta), propio = !BASE.includes(f.etiqueta);
+      <div class="p-indice">${ts.map((t) => `<a href="#/datos" data-pa="d-ir" data-id="${esc(t.id)}">${esc(t.nombre || 'Sin nombre')}</a>`).join('')}</div>
+      ${ts.map((t) => {
+        const cab = !t.persona && t.grupo && t.grupo !== grupoPrevio ? `<h3>${esc(t.grupo)}</h3>` : '';
+        if (!t.persona) grupoPrevio = t.grupo;
+        return `${cab}<div class="tarjeta p-persona" id="ficha-${esc(t.id)}"><div class="fila-titulo"><div class="caja-titulo" style="font-size:19px">${esc(t.nombre || 'Sin nombre')}</div>
+          <div class="botones" style="flex-wrap:nowrap"><button class="p-mini" data-pa="d-todo" data-persona="${esc(t.id)}">Copiar todo</button>${t.persona ? '' : `<button class="p-icon" data-pa="d-borrar-ficha" data-persona="${esc(t.id)}" aria-label="Borrar ficha de ${esc(t.nombre)}">🗑</button>`}</div></div>
+        ${campos(t.id).map((f) => {
+          const ed = editando && editando.id === f.id, rut = /^rut$/i.test(f.etiqueta), propio = !t.persona || !BASE.includes(f.etiqueta);
           return `<div class="p-dato"><div style="min-width:0"><div class="etiqueta">${esc(f.etiqueta)}</div>${ed
             ? `${propio ? `<input id="pd-etiqueta" value="${esc(f.etiqueta)}" aria-label="Nombre del dato" style="margin:4px 0">` : ''}<input id="pd-valor" value="${esc(f.valor || '')}" autocomplete="off" ${rut ? 'placeholder="12.345.678-9"' : ''}>`
-            : `<button class="p-valor ${f.valor ? '' : 'falta'}" data-pa="d-copiar" data-id="${esc(f.id)}" data-persona="${esc(p.id)}">${f.valor ? esc(f.valor) : 'Falta completar'}</button>`}
+            : `<button class="p-valor ${f.valor ? '' : 'falta'}" data-pa="d-copiar" data-id="${esc(f.id)}" data-persona="${esc(t.id)}">${f.valor ? esc(f.valor) : 'Falta completar'}</button>`}
             ${rut && f.valor && !rutValido(f.valor) ? '<div class="sub alerta">Revisa el dígito verificador</div>' : ''}</div>
-            <div class="botones" style="flex-wrap:nowrap">${ed ? `${propio ? `<button class="p-icon" data-pa="d-borrar" data-id="${esc(f.id)}" aria-label="Borrar dato">🗑</button>` : ''}<button class="p-icon" data-pa="d-ok" data-id="${esc(f.id)}" data-persona="${esc(p.id)}" aria-label="Guardar">✓</button>`
-              : `<button class="p-icon" data-pa="d-editar" data-id="${esc(f.id)}" data-persona="${esc(p.id)}" aria-label="Editar ${esc(f.etiqueta)}">✎</button>`}</div></div>`;
+            <div class="botones" style="flex-wrap:nowrap">${ed ? `${propio ? `<button class="p-icon" data-pa="d-borrar" data-id="${esc(f.id)}" aria-label="Borrar dato">🗑</button>` : ''}<button class="p-icon" data-pa="d-ok" data-id="${esc(f.id)}" data-persona="${esc(t.id)}" aria-label="Guardar">✓</button>`
+              : `<button class="p-icon" data-pa="d-editar" data-id="${esc(f.id)}" data-persona="${esc(t.id)}" aria-label="Editar ${esc(f.etiqueta)}">✎</button>`}</div></div>`;
         }).join('')}
-        <button class="p-mini" style="margin-top:8px" data-pa="d-nuevo" data-persona="${esc(p.id)}">＋ Agregar dato</button></div>`).join('')}`;
+        <button class="p-mini" style="margin-top:8px" data-pa="d-nuevo" data-persona="${esc(t.id)}">＋ Agregar dato</button></div>`;
+      }).join('')}
+      <div class="botones" style="margin-top:8px"><button class="btn" data-pa="d-nueva-ficha" data-grupo="Familia">＋ Familiar</button><button class="btn" data-pa="d-nueva-ficha" data-grupo="Trabajo">＋ Empresa o socio</button><button class="btn" data-pa="d-nueva-ficha" data-grupo="Otros">＋ Otra ficha</button></div>`;
   }
   function copiar(texto, msg = 'Copiado') {
     const plan = () => {
@@ -465,8 +491,25 @@ export function crearPersonal({ render, toast, esc }) {
         if (f?.valor) copiar(f.valor, `${f.etiqueta} copiado`); else { editando = { id }; render(); document.getElementById('pd-valor')?.focus(); }
         break;
       }
+      case 'd-ir': e.preventDefault(); document.getElementById('ficha-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); break;
+      case 'd-borrar-ficha': {
+        const t = titulares().find((x) => x.id === el.dataset.persona);
+        if (!t || !confirm(`¿Borrar la ficha de ${t.nombre}?`)) break;
+        await almacen.cambiarVarios(campos(t.id).map((f) => ({ entidad: 'fichas', entidadId: f.id, datos: {}, accion: 'delete' })));
+        toast('Ficha borrada'); break;
+      }
+      case 'd-nueva-ficha': {
+        const grupo = el.dataset.grupo;
+        const nombre = (prompt(grupo === 'Familia' ? 'Nombre del familiar' : grupo === 'Trabajo' ? 'Nombre de la empresa o persona' : 'Nombre de la ficha') || '').trim();
+        if (!nombre) break;
+        const tid = 't-' + slug(nombre) + '-' + Date.now().toString(36);
+        const etiquetas = ['Nombre completo', 'RUT', 'Correo', 'Teléfono'];
+        await almacen.cambiarVarios(etiquetas.map((l, i) => ({ entidad: 'fichas', entidadId: `${tid}-${slug(l)}`, datos: { persona_id: tid, titular: nombre, grupo, etiqueta: l, valor: i === 0 ? nombre : '', orden: i + 1, borrado: false } })));
+        setTimeout(() => document.getElementById('ficha-' + tid)?.scrollIntoView({ block: 'start' }), 50);
+        break;
+      }
       case 'd-todo': {
-        const nombre = almacen.estado.personas.get(el.dataset.persona)?.nombre || '';
+        const nombre = titulares().find((x) => x.id === el.dataset.persona)?.nombre || '';
         copiar(campos(el.dataset.persona).filter((f) => f.valor).map((f) => `${f.etiqueta}: ${f.valor}`).join('\n'), `Datos de ${nombre} copiados`); break;
       }
       case 'd-editar': editando = { id }; render(); document.getElementById('pd-valor')?.focus(); break;
@@ -474,7 +517,8 @@ export function crearPersonal({ render, toast, esc }) {
       case 'd-borrar': editando = null; await almacen.cambiar('fichas', id, {}, 'delete'); break;
       case 'd-nuevo': {
         const p = el.dataset.persona, n = campos(p).length + 1, nid = `ficha-${p}-${Date.now().toString(36)}`;
-        await almacen.cambiar('fichas', nid, { persona_id: p, etiqueta: 'Dato nuevo', valor: '', orden: n, borrado: false });
+        const t = titulares().find((x) => x.id === p);
+        await almacen.cambiar('fichas', nid, { persona_id: p, etiqueta: 'Dato nuevo', valor: '', orden: n, borrado: false, ...(t && !t.persona ? { titular: t.nombre, grupo: t.grupo } : {}) });
         editando = { id: nid }; render(); document.getElementById('pd-etiqueta')?.select(); break;
       }
       default: break;

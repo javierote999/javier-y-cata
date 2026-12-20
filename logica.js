@@ -12,7 +12,7 @@ export const TABLAS = {
   lugares:     ['id', 'nombre', 'icono', 'orden'],
   compras:     ['id', 'lugar_id', 'nombre', 'detalle', 'cantidad', 'link', 'pedido_por', 'comprado', 'comprado_por', 'comprado_en'],
   calendario:  ['id', 'titulo', 'fecha', 'hora', 'todo_el_dia', 'tipo', 'notas'],
-  fichas:      ['id', 'persona_id', 'etiqueta', 'valor', 'orden'],
+  fichas:      ['id', 'persona_id', 'etiqueta', 'valor', 'orden', 'titular', 'grupo'],
 };
 // Solo de Javier: se guardan en su Sheet privado, nunca en el compartido.
 export const TABLAS_PRIVADAS = {

@@ -78,7 +78,7 @@ const ir = (seccion, params = '') => { location.hash = `#/${seccion}${params ? '
 
 /* ================= Render principal ================= */
 
-const vista = { mesCuentas: mesDe(hoyISO()), filtroTareas: 'todos', lugar: '' };
+const vista = { mesCuentas: mesDe(hoyISO()), filtroTareas: 'todos', lugar: '', grupoAbierto: '' };
 
 function render() {
   if (!ajustes.listo) return renderConfiguracion();
@@ -94,28 +94,53 @@ function render() {
   const s = secciones().find((x) => x.id === seccion) ? seccion : 'inicio';
   if (s === 'compras' && params.get('lugar')) vista.lugar = params.get('lugar');
   document.body.classList.toggle('tema-cata', ajustes.yo === 'cata');
+  const grupos = gruposVisibles();
+  const grupoActual = grupos.find((g) => g.items.some((x) => x.id === s));
+  if (vista.grupoAbierto && !grupos.find((g) => g.id === vista.grupoAbierto)) vista.grupoAbierto = '';
+  const abierto = grupos.find((g) => g.id === vista.grupoAbierto);
   $('#app').innerHTML = `
     <aside class="lateral">
-      <div class="marca">Javier <span>&</span> Cata</div>
-      <nav>${secciones().map((x) => `<a href="#/${x.id}" class="${x.id === s ? 'activo' : ''}"><i>${x.icono}</i>${x.nombre}</a>`).join('')}</nav>
+      <a class="marca" href="#/inicio">Javier <span>&</span> Cata</a>
+      <nav>${grupos.map((g) => `<div class="nav-grupo">${esc(g.nombre)}</div>${g.items.map((x) => `<a href="#/${x.id}" class="${x.id === s ? 'activo' : ''}"><i>${x.icono}</i>${x.nombre}</a>`).join('')}`).join('')}
+        <a href="#/ajustes" class="${s === 'ajustes' ? 'activo' : ''}" style="margin-top:10px"><i>⚙</i>Ajustes</a></nav>
       ${estadoSync()}
     </aside>
     <main class="contenido">
       <header class="cabecera">
-        <div>
-          <div class="saludo">Hola ${esc(persona(ajustes.yo).nombre)}</div>
+        <a class="saludo-link ${s === 'inicio' ? 'en-inicio' : ''}" href="#/inicio" aria-label="Ir al inicio">
+          <div class="saludo">Hola ${esc(persona(ajustes.yo).nombre)}${s === 'inicio' ? '' : ' <span class="volver">⌂</span>'}</div>
           <div class="sub">${estadoSyncTexto()}</div>
+        </a>
+        <div class="botones-cabecera">
+          <a class="btn-sync ${s === 'ajustes' ? 'activo' : ''}" href="#/ajustes" aria-label="Ajustes">⚙</a>
+          <button class="btn-sync ${almacen.sincronizando ? 'girando' : ''}" data-accion="sync" aria-label="Sincronizar">⟳</button>
         </div>
-        <button class="btn-sync ${almacen.sincronizando ? 'girando' : ''}" data-accion="sync" aria-label="Sincronizar">⟳</button>
       </header>
       <section class="vista">${s === 'inicio' ? personal.tarjetaInicio() : ''}${(VISTAS[s] || personal.vistas[s])()}</section>
     </main>
+    ${abierto ? `<div class="grupo-fondo" data-accion="cerrar-grupo"></div>
+      <nav class="grupo-menu" aria-label="${esc(abierto.nombre)}"><div class="grupo-menu-titulo">${esc(abierto.nombre)}</div>
+        ${abierto.items.map((x) => `<a href="#/${x.id}" class="${x.id === s ? 'activo' : ''}"><i>${x.icono}</i>${x.nombre}</a>`).join('')}</nav>` : ''}
     <nav class="barra-movil">
-      ${secciones().filter((x) => x.movil).map((x) => `<a href="#/${x.id}" class="${x.id === s ? 'activo' : ''}"><i>${x.icono}</i><span>${x.nombre}</span></a>`).join('')}
-      <a href="#/mas" class="${!secciones().find((x) => x.id === s)?.movil ? 'activo' : ''}" data-accion="menu-mas"><i>⋯</i><span>Más</span></a>
+      ${grupos.map((g) => `<button class="${g === grupoActual ? 'activo' : ''} ${g === abierto ? 'abierto' : ''}" data-accion="grupo" data-grupo="${g.id}"><i>${g.icono}</i><span>${esc(g.nombre)}</span>${g.items.length > 1 ? '<b class="flecha">▴</b>' : ''}</button>`).join('')}
     </nav>
     ${s === 'inicio' || s === 'cuentas' ? '<button class="fab" data-accion="nuevo-gasto" aria-label="Anotar gasto">＋</button>' : ''}
   `;
+}
+
+/** Barra de abajo: macro-categorías. Un grupo con una sola vista lleva directo a ella. */
+const GRUPOS = [
+  { id: 'finanzas', nombre: 'Finanzas', icono: '$', secciones: ['cuentas', 'cierre', 'resumen', 'recurrentes', 'saldos', 'aportes'] },
+  { id: 'juntos', nombre: () => `Con ${persona(otra(ajustes.yo)).nombre}`, icono: '♡', secciones: ['tareas', 'compras', 'calendario', 'datos'] },
+  { id: 'personal', nombre: 'Personal', icono: '◎', secciones: ['objetivos', 'mis-tareas', 'go'] },
+];
+function gruposVisibles() {
+  const todas = secciones();
+  return GRUPOS.map((g) => ({
+    id: g.id, icono: g.icono,
+    nombre: typeof g.nombre === 'function' ? g.nombre() : g.nombre,
+    items: g.secciones.map((id) => todas.find((x) => x.id === id)).filter(Boolean),
+  })).filter((g) => g.items.length);
 }
 
 function estadoSyncTexto() {
@@ -762,6 +787,7 @@ function menuMas() {
 }
 
 document.addEventListener('click', async (e) => {
+  if (e.target.closest('.grupo-menu a') && vista.grupoAbierto) { vista.grupoAbierto = ''; setTimeout(render, 0); }
   const irA = e.target.closest('[data-ir]');
   const el = e.target.closest('[data-accion]');
   if (el) {
@@ -769,6 +795,14 @@ document.addEventListener('click', async (e) => {
     switch (accion) {
       case 'sync': almacen.sincronizar(); if (ajustes.yo === 'javier') privado.sincronizar(); break;
       case 'menu-mas': e.preventDefault(); menuMas(); break;
+      case 'grupo': {
+        const g = gruposVisibles().find((x) => x.id === el.dataset.grupo);
+        if (!g) break;
+        if (g.items.length === 1) { vista.grupoAbierto = ''; ir(g.items[0].id); break; }
+        vista.grupoAbierto = vista.grupoAbierto === g.id ? '' : g.id;
+        render(); break;
+      }
+      case 'cerrar-grupo': vista.grupoAbierto = ''; render(); break;
       case 'nuevo-gasto': abrirGasto(null); break;
       case 'editar-gasto': abrirGasto(id); break;
       case 'nueva-tarea': abrirTarea(null); break;
@@ -908,7 +942,7 @@ async function iniciar() {
   };
   almacen.alCambiar(redibujar);
   privado.alCambiar(redibujar);
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', () => { vista.grupoAbierto = ''; render(); });
   render();
   if (ajustes.listo) {
     await personal.sembrar();
