@@ -16,7 +16,7 @@ export const TABLAS = {
 };
 // Solo de Javier: se guardan en su Sheet privado, nunca en el compartido.
 export const TABLAS_PRIVADAS = {
-  obj_dias:    ['id', 'comida', 'pantalla', 'limpio', 'ejercicio', 'leer'],
+  obj_dias:    ['id', 'comida', 'pantalla', 'limpio', 'ejercicio', 'leer', 'adicciones'],
   mis_tareas:  ['id', 'titulo', 'cat', 'fecha', 'hecha', 'avances', 'notas'],
   go_partidas: ['id', 'fecha', 'N', 'nivel', 'color', 'gane', 'margen', 'motivo', 'jugadas', 'sgf'],
 };

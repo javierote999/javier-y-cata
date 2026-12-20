@@ -44,6 +44,7 @@ export function crearPersonal({ render, toast, esc }) {
   const EJERCICIOS = ['Gimnasio', 'Correr', 'Bici', 'Caminar', 'Fútbol', 'Natación'];
   const META_PANT = 1, TOPE_PANT = 3;
   const COMIDA = [['bien', 'Bien', 25], ['regular', 'Regular', 12], ['mal', 'Mal', 0]];
+  const NIVELES_ADD = [['bien', 'Bien', 25], ['medio', 'Medio', 12], ['mal', 'Mal', 0]];
   let diaSel = hoyISO();
 
   const dia = (f) => { const d = pv().obj_dias.get(f); return d && !verdadero(d.borrado) ? d : null; };
@@ -53,7 +54,8 @@ export function crearPersonal({ render, toast, esc }) {
     const com = COMIDA.find((c) => c[0] === d.comida)?.[2] ?? 0;
     const p = d.pantalla === '' || d.pantalla == null ? null : Number(d.pantalla);
     const pan = p == null ? 0 : p <= META_PANT ? 15 : p >= TOPE_PANT ? 0 : Math.round(15 * (TOPE_PANT - p) / (TOPE_PANT - META_PANT));
-    const add = pan + (verdadero(d.limpio) ? 10 : 0);
+    // Nuevo: nota del día (bien/medio/mal). Los días viejos usan horas de pantalla + día limpio.
+    const add = d.adicciones ? (NIVELES_ADD.find((c) => c[0] === d.adicciones)?.[2] ?? 0) : pan + (verdadero(d.limpio) ? 10 : 0);
     const ej = Math.round(25 * Math.min(1, sesiones(f) / 3));
     const lee = verdadero(d.leer) ? 25 : 0;
     return { com, add, ej, lee, total: com + add + ej + lee };
@@ -109,7 +111,7 @@ export function crearPersonal({ render, toast, esc }) {
       <div class="p-dia-sel"><h3>${nombreDia(diaSel)} · ${p.total} pts</h3>
         <div class="botones"><button class="btn chico" data-pa="obj-mover" data-v="-1" aria-label="Día anterior">‹</button><button class="btn chico" data-pa="obj-mover" data-v="1" aria-label="Día siguiente" ${diaSel >= hoy ? 'disabled' : ''}>›</button></div></div>
       ${tj('Comer bien', p.com, '¿Cómo comiste?', `<div class="p-fila">${COMIDA.map(([v, t, pt]) => op('comida', v, t, d.comida === v, color(pt * 4))).join('')}</div>`)}
-      ${tj('Superar adicciones', p.add, `Pantalla: meta ${META_PANT} h o menos`, `<div class="p-fila"><div class="p-paso"><button data-pa="obj-pant" data-v="-0.5" aria-label="Menos pantalla">−</button><b>${pant == null ? '— h' : coma(pant) + ' h'}</b><button data-pa="obj-pant" data-v="0.5" aria-label="Más pantalla">+</button></div>${op('limpio', 1, verdadero(d.limpio) ? 'Día limpio ✓' : 'Día limpio', verdadero(d.limpio))}</div>`)}
+      ${tj('Superar adicciones', p.add, '¿Cómo te fue?', `<div class="p-fila">${NIVELES_ADD.map(([v, t, pt]) => op('adicciones', v, t, d.adicciones === v, color(pt * 4))).join('')}</div>`)}
       ${tj('Hacer ejercicio', p.ej, `${n} de 3 esta semana (últimos 7 días)`, `<div class="p-fila">${EJERCICIOS.map((e) => op('ejercicio', e, e, ej.includes(e))).join('')}</div><div class="p-semana">${[0, 1, 2].map((i) => `<span class="${i < n ? 'on' : ''}"></span>`).join('')}</div>`)}
       ${tj('Leer', p.lee, '¿Leíste?', `<div class="p-fila">${op('leer', 1, verdadero(d.leer) ? 'Leí ✓' : 'Leí', verdadero(d.leer))}</div>`)}
 
@@ -122,7 +124,7 @@ export function crearPersonal({ render, toast, esc }) {
       <details class="tarjeta"><summary>Cómo se suman los puntos</summary><ul class="sub p-reglas">
         <li>Cada objetivo vale 25, máximo 100 al día.</li>
         <li>Comer bien: 25 bien, 12 regular, 0 mal.</li>
-        <li>Adicciones: hasta 15 por pantalla (${META_PANT} h o menos suma todo, ${TOPE_PANT} h o más suma 0) y 10 por día limpio.</li>
+        <li>Superar adicciones: 25 bien, 12 medio, 0 mal.</li>
         <li>Ejercicio: 25 si llevas 3 sesiones en los últimos 7 días. Descansar no resta.</li>
         <li>Leer: 25 si leíste.</li></ul></details>`;
   }
@@ -130,7 +132,7 @@ export function crearPersonal({ render, toast, esc }) {
   async function cambiarDia(campo, v) {
     const d = dia(diaSel) || {};
     let valor;
-    if (campo === 'comida') valor = d.comida === v ? '' : v;
+    if (campo === 'comida' || campo === 'adicciones') valor = d[campo] === v ? '' : v;
     else if (campo === 'limpio' || campo === 'leer') valor = !verdadero(d[campo]);
     else if (campo === 'ejercicio') { const l = lista(d.ejercicio); valor = l.includes(v) ? l.filter((x) => x !== v) : [...l, v]; }
     else if (campo === 'pantalla') { const actual = d.pantalla === '' || d.pantalla == null ? META_PANT : Number(d.pantalla); valor = Math.max(0, Math.min(16, actual + Number(v))); }
