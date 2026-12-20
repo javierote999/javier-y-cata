@@ -42,7 +42,7 @@ export function crearPersonal({ render, toast, esc }) {
 
   /* ================= OBJETIVOS ================= */
   const EJERCICIOS = ['Gimnasio', 'Correr', 'Bici', 'Caminar', 'Fútbol', 'Natación'];
-  const META_PANT = 2, TOPE_PANT = 4;
+  const META_PANT = 1, TOPE_PANT = 3;
   const COMIDA = [['bien', 'Bien', 25], ['regular', 'Regular', 12], ['mal', 'Mal', 0]];
   let diaSel = hoyISO();
 
@@ -122,7 +122,7 @@ export function crearPersonal({ render, toast, esc }) {
       <details class="tarjeta"><summary>Cómo se suman los puntos</summary><ul class="sub p-reglas">
         <li>Cada objetivo vale 25, máximo 100 al día.</li>
         <li>Comer bien: 25 bien, 12 regular, 0 mal.</li>
-        <li>Adicciones: hasta 15 por pantalla (2 h o menos suma todo, 4 h o más suma 0) y 10 por día limpio.</li>
+        <li>Adicciones: hasta 15 por pantalla (${META_PANT} h o menos suma todo, ${TOPE_PANT} h o más suma 0) y 10 por día limpio.</li>
         <li>Ejercicio: 25 si llevas 3 sesiones en los últimos 7 días. Descansar no resta.</li>
         <li>Leer: 25 si leíste.</li></ul></details>`;
   }

@@ -1,5 +1,5 @@
 // Guarda la app para que abra sin internet. Los datos viven en IndexedDB, no acá.
-const VERSION = 'jyc-v2';
+const VERSION = 'jyc-v3';
 const ARCHIVOS = ['./', './index.html', './styles.css', './manifest.webmanifest', './app.js', './datos.js', './logica.js', './personal.js', './go-motor.js', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
